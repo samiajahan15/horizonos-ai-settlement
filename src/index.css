@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-font-smoothing: antialiased; }
+  body { @apply bg-paper text-slate-800; }
+  h1, h2, h3 { @apply text-navy-800 tracking-tight; }
+  :focus-visible { @apply outline-none ring-2 ring-teal-500 ring-offset-2; }
+}
+
+@layer components {
+  .card { @apply rounded-2xl bg-white ring-1 ring-slate-200/80 shadow-sm; }
+  .chip { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1; }
+  .link { @apply text-teal-700 underline decoration-teal-300 underline-offset-2 hover:text-teal-900; }
+  .spotlight { @apply relative z-[60] rounded-2xl; outline: 4px solid #fbbf24; outline-offset: 6px; animation: pulse-ring 1.6s ease-in-out infinite; }
+}
+
+@keyframes pulse-ring { 0%,100% { box-shadow: 0 0 0 0 rgba(251,191,36,.45);} 50% { box-shadow: 0 0 0 10px rgba(251,191,36,0);} }
+
+.react-flow__attribution { display: none; }
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; }
+  .card { box-shadow: none; break-inside: avoid; }
+}
