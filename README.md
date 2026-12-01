@@ -19,3 +19,5 @@ Direct URLs require a hosting fallback to index.html. Curated Mode has no enviro
 Start at /app or /demo-user. The four workspaces are /app, /attorney, /nonprofit and /recruiter. Administration and oversight are at /admin, /admin/evals and /audit. Documentation is at /docs, /data, /security and /architecture. The two slide decks are at /presentation and /pitchdeck.
 
 All personas, providers, jobs, applications and events are fictional. Browser-local consent and role switching demonstrate workflows. Never enter sensitive or real personal information. Official source links are reference entry points. General information, not legal advice.
+
+See backend/README.md for the unverified Lovable Cloud starter, its environment variables, and deployment gaps.
