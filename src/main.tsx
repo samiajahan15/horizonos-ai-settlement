@@ -30,7 +30,7 @@ import {
   PanelTop,
   ArrowUpRight,
 } from "lucide-react";
-import { ReactFlow, Background, Controls } from "@xyflow/react";
+import { ReactFlow, Background, Controls, MiniMap } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useStore } from "./state";
 import {
@@ -44,27 +44,18 @@ import {
   type Country,
 } from "./lib/planning";
 import { countries, personas, plan, sources } from "./seed";
-import {
-  Workspace,
-  Portal,
-  Governance,
-  Guided,
-  Activity,
-  Onboarding,
-} from "./views";
+import { Workspace, Portal, Governance, Activity, Onboarding } from "./views";
 import "./style.css";
+import "./experience.css";
+import { Story } from "./story";
+import { Journey, ServiceIcon, Services } from "./experience";
 const nav = [
-  ["Overview", "/app", LayoutDashboard],
-  ["My roadmap", "/app/roadmap", Route],
-  ["Settlement assistant", "/app/assistant", MessageSquare],
-  ["Career & credentials", "/app/career", Briefcase],
-  ["Language learning", "/app/language", Languages],
-  ["Housing & benefits", "/app/housing-benefits", House],
-  ["Documents", "/app/documents", Files],
-  ["Community", "/app/community", Users],
-  ["Pathway simulator", "/app/simulator", GitCompare],
+  ["Home", "/app", LayoutDashboard],
+  ["My Plan", "/app/roadmap", Route],
+  ["Ask HorizonOS", "/app/assistant", MessageSquare],
+  ["Services", "/app/services", Briefcase],
   ["Referrals", "/app/referrals", Handshake],
-  ["Privacy & memory", "/app/privacy", Shield],
+  ["Privacy", "/app/privacy", Shield],
 ] as const;
 export const portals = [
   ["Immigrant", "/app"],
@@ -152,14 +143,29 @@ function TaskList({
     </div>
   );
 }
-function TaskDrawer({ id, close }: { id: string; close: () => void }) {
+function TaskDrawer({
+  id,
+  close,
+  announce,
+}: {
+  id: string;
+  close: () => void;
+  announce: (text: string) => void;
+}) {
   const s = useStore();
   const t = s.tasks.find((x) => x.id === id);
   if (!t) return null;
   const review = s.reviews.find((r) => r.topic === t.title);
   return (
-    <dialog open className="drawer" aria-label={t.title}>
-      <button className="subtle" onClick={close}>
+    <dialog
+      open
+      className="drawer"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") close();
+      }}
+      aria-label={t.title}
+    >
+      <button autoFocus className="subtle" onClick={close}>
         Close
       </button>
       <h2>{t.title}</h2>
@@ -218,9 +224,27 @@ function TaskDrawer({ id, close }: { id: string; close: () => void }) {
           ["locked", "archived", "completed"].includes(t.status) ||
           (t.requires_review && review?.decision !== "Approved")
         }
-        onClick={() => s.complete(id)}
+        onClick={() => {
+          const before = s.tasks
+            .filter((t) => t.status === "available")
+            .map((t) => t.id);
+          s.complete(id);
+          const opened = useStore
+            .getState()
+            .tasks.filter(
+              (t) => t.status === "available" && !before.includes(t.id),
+            ).length;
+          announce(
+            opened === 1
+              ? "1 step unlocked"
+              : opened > 1
+                ? opened + " steps unlocked"
+                : "Step completed",
+          );
+          close();
+        }}
       >
-        Complete task
+        Complete step
       </button>
     </dialog>
   );
@@ -229,59 +253,157 @@ export function Impact({
   proposal,
   reason,
   onClose,
+  readOnly = false,
 }: {
   proposal: Profile;
   reason: string;
   onClose: () => void;
+  readOnly?: boolean;
 }) {
   const s = useStore();
-  const changes = diff(s.tasks, plan(proposal, s.tasks), reason);
+  const updated = plan(proposal, s.tasks);
+  const changes = diff(s.tasks, updated, reason);
+  const headline =
+    reason === "Lower monthly budget"
+      ? "Your budget dropped"
+      : reason === "New city"
+        ? "You’re moving to a new city"
+        : reason === "New job offer"
+          ? "You received a job offer"
+          : reason === "Family joining"
+            ? "Your family is joining you"
+            : reason;
+  const changeText = (value: string) =>
+    value === "Reprioritised"
+      ? "Moved up or down"
+      : value.charAt(0).toUpperCase() + value.slice(1);
   return (
     <Card className="impact">
-      <span className="eyebrow">Impact preview</span>
-      <h2>{reason}</h2>
+      <span className="eyebrow">PLAN PREVIEW</span>
+      <h2>
+        {headline}
+        {changes.length
+          ? ", so " +
+            changes.length +
+            (changes.length === 1 ? " step changed" : " steps changed")
+          : ""}
+      </h2>
       <p>
-        {s.tasks.filter((t) => t.status === "completed").length} completed tasks
-        preserved · {changes.length} proposed changes
+        {s.tasks.filter((t) => t.status === "completed").length} completed steps
+        stay in your plan.
       </p>
       {changes.length ? (
-        changes.map((x, i) => (
-          <div className="row" key={i}>
-            <span>
-              <strong>{x.title}</strong>
-              <small>{x.reason}</small>
-            </span>
-            <em className="status">{x.change}</em>
-          </div>
-        ))
+        changes.map((entry, i) => {
+          const before = s.tasks.find((t) => t.title === entry.title),
+            after = updated.find(
+              (t) => t.title === entry.title && t.status !== "archived",
+            );
+          const label =
+            entry.change === "Reprioritised" && before && after
+              ? after.priority > before.priority
+                ? "Moved up"
+                : "Moved down"
+              : changeText(entry.change);
+          const why =
+            entry.change === "Added"
+              ? proposal.budget < s.profile.budget
+                ? "This step helps you find a lower-cost option."
+                : proposal.city !== s.profile.city
+                  ? "Your new city changes where you look for housing or support."
+                  : proposal.family && !s.profile.family
+                    ? "Your family’s arrival adds a step to prepare for."
+                    : proposal.offer && !s.profile.offer
+                      ? "A job offer adds a step to prepare your questions."
+                      : "This step fits the choices you entered."
+              : !after
+                ? "This step does not apply to the updated plan."
+                : label === "Moved up"
+                  ? "This step needs attention sooner in the updated plan."
+                  : label === "Moved down"
+                    ? "Other steps take priority in the updated plan."
+                    : entry.change === "Newly unlocked"
+                      ? "The updated plan has no unfinished step in the way."
+                      : "This step now depends on work that is still open.";
+          return (
+            <div className="impact-change" key={entry.title + i}>
+              <strong>{entry.title}</strong>{" "}
+              <em
+                className={
+                  "status " +
+                  (label === "Archived"
+                    ? "archived"
+                    : label === "Newly blocked"
+                      ? "needs_review"
+                      : "available")
+                }
+              >
+                {label}
+              </em>
+              <div className="impact-columns">
+                <div>
+                  <strong>Before</strong>
+                  <p>
+                    {before ? statusText(before.status) : "Outside your plan"}
+                  </p>
+                </div>
+                <div>
+                  <strong>After</strong>
+                  <p>{after ? statusText(after.status) : "Archived"}</p>
+                </div>
+              </div>
+              <p>{why}</p>
+            </div>
+          );
+        })
       ) : (
-        <p>Task dependencies and priorities stay the same for this scenario.</p>
+        <p>Your steps stay the same.</p>
       )}
-      <div className="actions">
-        <button
-          className="primary"
-          onClick={() => {
-            s.accept(proposal, reason);
-            onClose();
-          }}
-        >
-          Accept new plan
-        </button>
-        <button
-          onClick={() => {
-            s.log("Roadmap proposal rejected", reason);
-            onClose();
-          }}
-        >
-          Reject proposal
-        </button>
-      </div>
+      <p>
+        Newly unlocked:{" "}
+        {changes
+          .filter((x) => x.change === "Newly unlocked")
+          .map((x) => x.title)
+          .join(", ") || "None"}{" "}
+        · Newly blocked:{" "}
+        {changes
+          .filter((x) => x.change === "Newly blocked")
+          .map((x) => x.title)
+          .join(", ") || "None"}
+      </p>
+      {!readOnly && (
+        <div className="actions">
+          <button
+            className="primary"
+            onClick={() => {
+              s.accept(proposal, reason);
+              onClose();
+            }}
+          >
+            Accept
+          </button>
+          <button
+            onClick={() => {
+              s.log("Roadmap proposal rejected", reason);
+              onClose();
+            }}
+          >
+            Keep my plan
+          </button>
+        </div>
+      )}
     </Card>
   );
 }
-function Dashboard({ roadmap = false }: { roadmap?: boolean }) {
+function Dashboard({
+  roadmap = false,
+  storyPreview = false,
+}: {
+  roadmap?: boolean;
+  storyPreview?: boolean;
+}) {
   const s = useStore();
   const [drawer, setDrawer] = useState("");
+  const [notice, setNotice] = useState("");
   const [graph, setGraph] = useState(false);
   const [stage, setStage] = useState(-1);
   const [proposal, setProposal] = useState<{
@@ -294,13 +416,46 @@ function Dashboard({ roadmap = false }: { roadmap?: boolean }) {
   const active = s.tasks.filter((t) => t.status === "available");
   const blocked = s.tasks.filter((t) => t.status === "locked");
   const visible = s.tasks.filter(
-    (t) => t.status !== "archived" && (stage === -1 || stage === t.stage),
+    (t) =>
+      t.status !== "archived" &&
+      (stage === -1 || stage === t.stage) &&
+      (!new URLSearchParams(window.location.search).has("service") ||
+        t.category === "Case management"),
   );
   const lane = lanes(s.tasks);
   const nodes = visible.map((t, i) => ({
     id: t.id,
-    data: { label: t.title },
-    position: { x: (lane.get(t.id) ?? 0) * 255, y: i * 62 },
+    data: {
+      label: (
+        <span className="graph-label">
+          <ServiceIcon area={t.category} />
+          {t.title}
+        </span>
+      ),
+    },
+    position: {
+      x: (lane.get(t.id) ?? 0) * 255,
+      y:
+        ([
+          "Case management",
+          "Jobs",
+          "Credentials",
+          "ESL",
+          "Housing",
+          "Benefits",
+          "Translation",
+          "Interview",
+          "Community",
+        ].indexOf(t.category) *
+          5 +
+          visible
+            .slice(0, i)
+            .filter(
+              (x) =>
+                x.category === t.category && lane.get(x.id) === lane.get(t.id),
+            ).length) *
+        57,
+    },
     className: t.status,
   }));
   const country = countries[s.profile.country];
@@ -308,7 +463,7 @@ function Dashboard({ roadmap = false }: { roadmap?: boolean }) {
     <>
       <Heading
         label={roadmap ? "Settlement planning" : "YOUR SETTLEMENT WORKSPACE"}
-        title={roadmap ? "My settlement roadmap" : "Your journey overview"}
+        title={roadmap ? "My Plan" : "Your settlement journey"}
         description={
           roadmap
             ? "See the steps, dependencies and people helping you move forward."
@@ -343,23 +498,11 @@ function Dashboard({ roadmap = false }: { roadmap?: boolean }) {
               <Compass size={84} strokeWidth={0.8} />
             </div>
           </div>
-          <div className="metrics">
-            {[
-              [CircleCheck, done, "Tasks completed"],
-              [Route, active.length, "Ready to start"],
-              [Lock, blocked.length, "Waiting on prerequisites"],
-              [CalendarDays, s.versions.length, "Roadmap adaptations"],
-            ].map(([Icon, n, label]) => {
-              const Glyph = Icon as typeof CircleCheck;
-              return (
-                <Card key={String(label)}>
-                  <Glyph size={19} />
-                  <strong>{String(n)}</strong>
-                  <span>{String(label)}</span>
-                </Card>
-              );
-            })}
-          </div>
+          <Journey
+            stage={s.profile.stage}
+            done={done}
+            total={s.tasks.filter((t) => t.status !== "archived").length}
+          />
         </>
       )}
       {onboard && <Onboarding close={() => setOnboard(false)} />}
@@ -367,11 +510,11 @@ function Dashboard({ roadmap = false }: { roadmap?: boolean }) {
         <Card>
           <div className="section-head">
             <div>
-              <h2>{roadmap ? "Roadmap tasks" : "What to do next"}</h2>
+              <h2>{roadmap ? "Steps in your plan" : "Your next step"}</h2>
               <p>
                 {roadmap
-                  ? "Complete prerequisites to unlock the next steps."
-                  : "Start with an available task to unlock the next step."}
+                  ? "Finish earlier steps to open the ones that need them."
+                  : "Start with one ready step."}
               </p>
             </div>
             {roadmap ? (
@@ -409,26 +552,83 @@ function Dashboard({ roadmap = false }: { roadmap?: boolean }) {
             </div>
           )}
           {graph ? (
-            <div className="graph">
-              <ReactFlow
-                nodes={nodes}
-                edges={visible.flatMap((t) =>
-                  t.prerequisites
-                    .filter((p) => visible.some((x) => x.id === p))
-                    .map((p) => ({ id: p + t.id, source: p, target: t.id })),
-                )}
-                onNodeClick={(_, n) => setDrawer(n.id)}
-                fitView
+            <div className="graph-wrap">
+              <div className="graph-legend">
+                <span className="completed">Done</span>
+                <span className="available">Ready</span>
+                <span className="locked">Locked</span>
+                <span className="needs_review">Needs review</span>
+              </div>
+              <div className="graph">
+                <ReactFlow
+                  nodes={nodes}
+                  edges={visible.flatMap((t) =>
+                    t.prerequisites
+                      .filter((p) => visible.some((x) => x.id === p))
+                      .map((p) => ({ id: p + t.id, source: p, target: t.id })),
+                  )}
+                  onNodeClick={(_, n) => setDrawer(n.id)}
+                  fitView
+                >
+                  <Background />
+                  <Controls />
+                  <MiniMap
+                    pannable
+                    zoomable
+                    nodeColor={(node) =>
+                      node.className === "completed"
+                        ? "#238956"
+                        : node.className === "available"
+                          ? "#5898d9"
+                          : node.className === "needs_review"
+                            ? "#d49f32"
+                            : "#adb9c6"
+                    }
+                  />
+                </ReactFlow>
+              </div>
+            </div>
+          ) : roadmap ? (
+            <>
+              {stages.map((phase, i) => {
+                const tasks = visible.filter((t) => t.stage === i);
+                const complete = tasks.filter(
+                  (t) => t.status === "completed",
+                ).length;
+                return (
+                  tasks.length > 0 && (
+                    <section className="plan-stage" key={phase}>
+                      <h3>{phase}</h3>
+                      <progress
+                        max={tasks.length}
+                        value={complete}
+                        aria-label={phase + " progress"}
+                      />
+                      <small>
+                        {complete} of {tasks.length} done
+                      </small>
+                      <TaskList tasks={tasks} select={(t) => setDrawer(t.id)} />
+                    </section>
+                  )
+                );
+              })}
+            </>
+          ) : active[0] ? (
+            <div>
+              <h3>{active[0].title}</h3>
+              <p>{active[0].description}</p>
+              <button
+                className="primary"
+                onClick={() => setDrawer(active[0].id)}
               >
-                <Background />
-                <Controls />
-              </ReactFlow>
+                Open this step
+              </button>
             </div>
           ) : (
-            <TaskList
-              tasks={roadmap ? visible : [...active, ...blocked].slice(0, 5)}
-              select={(t) => setDrawer(t.id)}
-            />
+            <p>
+              No steps are ready right now. Open My Plan to see what needs
+              attention.
+            </p>
           )}
         </Card>
         <div className={roadmap ? "secondary-grid" : "stack"}>
@@ -436,7 +636,14 @@ function Dashboard({ roadmap = false }: { roadmap?: boolean }) {
             <div className="feature-icon">
               <Sparkles size={21} />
             </div>
-            <h2>Change of plans?</h2>
+            <h2>What if life changes?</h2>
+            <details>
+              <summary>Why preview a change?</summary>
+              <p>
+                See how your choices affect upcoming steps before saving your
+                plan.
+              </p>
+            </details>
             <p>
               Preview the effect of a life change before updating your roadmap.
             </p>
@@ -490,7 +697,7 @@ function Dashboard({ roadmap = false }: { roadmap?: boolean }) {
             </button>
           </Card>
           <Card>
-            <h2>{roadmap ? "Planning details" : "Find support"}</h2>
+            <h2>{roadmap ? "Planning details" : "Who can help"}</h2>
             <p>
               {roadmap
                 ? visible.length + " tasks in this view"
@@ -531,13 +738,48 @@ function Dashboard({ roadmap = false }: { roadmap?: boolean }) {
           onClose={() => setProposal(null)}
         />
       )}
-      {!roadmap && <Activity />}
-      {drawer && <TaskDrawer id={drawer} close={() => setDrawer("")} />}
+      {!roadmap && (
+        <>
+          <Card>
+            <h2>What’s blocking you</h2>
+            {blocked.length ? (
+              <TaskList
+                tasks={blocked.slice(0, 3)}
+                select={(t) => setDrawer(t.id)}
+              />
+            ) : (
+              <p>No steps are blocked.</p>
+            )}
+          </Card>
+          <Activity />
+        </>
+      )}
+      {storyPreview && (
+        <Impact
+          proposal={{ ...s.profile, budget: 1000 }}
+          reason="Lower monthly budget"
+          onClose={() => {}}
+          readOnly
+        />
+      )}
+      {notice && (
+        <p className="toast" role="status">
+          {notice}
+        </p>
+      )}
+      {drawer && (
+        <TaskDrawer
+          id={drawer}
+          close={() => setDrawer("")}
+          announce={setNotice}
+        />
+      )}
     </>
   );
 }
 function App() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const scene = new URLSearchParams(search).get("story");
   const go = useNavigate();
   const s = useStore();
   const [menu, setMenu] = useState(false);
@@ -558,14 +800,7 @@ function App() {
           </div>
         </Link>
         <div className="nav-group">WORKSPACE</div>
-        {nav.slice(0, 3).map(([label, to, Icon]) => (
-          <NavLink key={to} end to={to} onClick={() => setMenu(false)}>
-            <Icon size={18} />
-            {label}
-          </NavLink>
-        ))}
-        <div className="nav-group">SETTLEMENT SERVICES</div>
-        {nav.slice(3).map(([label, to, Icon]) => (
+        {nav.map(([label, to, Icon]) => (
           <NavLink key={to} end to={to} onClick={() => setMenu(false)}>
             <Icon size={18} />
             {label}
@@ -622,28 +857,33 @@ function App() {
             </button>
           </div>
         </header>
-        <main className="content" key={pathname}>
-          {pathname === "/" ? (
-            <Landing />
-          ) : pathname === "/app" ? (
-            <Dashboard />
-          ) : pathname === "/app/roadmap" ? (
-            <Dashboard roadmap />
-          ) : pathname.startsWith("/app/") ? (
-            <Workspace route={pathname.slice(5)} />
-          ) : pathname === "/demo-user" ? (
-            <Guided />
-          ) : [
-              "/attorney",
-              "/nonprofit",
-              "/recruiter",
-              "/admin",
-              "/demo-admin",
-            ].includes(pathname) ? (
-            <Portal role={pathname.slice(1).replace("demo-", "")} />
-          ) : (
-            <Governance path={pathname} />
-          )}
+        <main className="content">
+          <Story />
+          <div key={pathname}>
+            {pathname === "/" ? (
+              <Landing />
+            ) : pathname === "/app" ? (
+              <Dashboard />
+            ) : pathname === "/app/roadmap" ? (
+              <Dashboard roadmap storyPreview={scene === "9"} />
+            ) : pathname.startsWith("/app/") ? (
+              pathname === "/app/services" ? (
+                <Services />
+              ) : (
+                <Workspace key={search} route={pathname.slice(5)} />
+              )
+            ) : pathname === "/demo-user" ? null : [
+                "/attorney",
+                "/nonprofit",
+                "/recruiter",
+                "/admin",
+                "/demo-admin",
+              ].includes(pathname) ? (
+              <Portal role={pathname.slice(1).replace("demo-", "")} />
+            ) : (
+              <Governance path={pathname} />
+            )}
+          </div>
         </main>
         <footer>
           General information, not legal advice. ·{" "}

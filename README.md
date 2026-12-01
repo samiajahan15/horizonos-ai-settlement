@@ -21,3 +21,7 @@ Start at /app or /demo-user. The four workspaces are /app, /attorney, /nonprofit
 All personas, providers, jobs, applications and events are fictional. Browser-local consent and role switching demonstrate workflows. Never enter sensitive or real personal information. Official source links are reference entry points. General information, not legal advice.
 
 See backend/README.md for the unverified Lovable Cloud starter, its environment variables, and deployment gaps.
+
+## v2.2 Story Mode
+
+Play the approximately one-minute story at /demo-user. It updates sample browser data and visits the corresponding screens. The audit can be downloaded after the last scene. The exact v2.2 brief is embedded from src/content/master-prompt.txt. This release uses custom Tailwind components and Practice mode without a live AI connection.

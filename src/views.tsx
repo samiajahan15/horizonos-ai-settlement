@@ -1,5 +1,7 @@
-import masterPrompt from "./content/master-prompt.md?raw";
-import { useState } from "react";
+import masterPrompt from "./content/master-prompt.txt?raw";
+import { useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Compass } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
   BarChart,
@@ -36,6 +38,14 @@ import {
   resultSchema,
   skillsMatch,
 } from "./lib/trust";
+const currency = (country: string) =>
+  country === "CA"
+    ? "CAD"
+    : country === "GB"
+      ? "GBP"
+      : country === "DE"
+        ? "EUR"
+        : "sample units";
 const labels: Record<string, string> = {
   assistant: "Settlement assistant",
   career: "Career & credentials",
@@ -86,8 +96,8 @@ export function Activity() {
   const s = useStore();
   return (
     <Card>
-      <h2>Agent activity</h2>
-      <p>Curated Mode · Simulated runs. Confidence is a qualitative label.</p>
+      <h2>Guidance activity</h2>
+      <p>Practice mode · Simulated runs. Confidence is a qualitative label.</p>
       {s.runs.length ? (
         s.runs.map((r, i) => (
           <div className="row" key={i}>
@@ -96,8 +106,15 @@ export function Activity() {
                 {r.agent} · {r.intent}
               </strong>
               <small>
-                {r.masked} · {r.sources.join(", ") || "No sources"} · Schema
-                valid · Trust & Compliance {r.review ? "human review" : "pass"}
+                {r.masked} ·{" "}
+                {r.sources
+                  .map(
+                    (id) => sources.find((source) => source.id === id)?.title,
+                  )
+                  .filter(Boolean)
+                  .join(", ") || "No sources"}{" "}
+                · Format valid · Trust & Compliance{" "}
+                {r.review ? "human review" : "pass"}
               </small>
             </span>
             <span>
@@ -258,7 +275,9 @@ function Assistant() {
   return (
     <>
       <Card>
-        <span className="status">Curated Mode</span>
+        <span className="status">
+          Practice mode: answers come from saved guidance
+        </span>
         <h2>Ask about your next step</h2>
         <p>
           Uses your selected destination and curated references. Use fictional
@@ -314,7 +333,7 @@ function Assistant() {
               confidence: refs.length ? "medium" : "low",
               review,
               time: new Date().toISOString(),
-              masked: "[free text omitted] · " + maskPII(topic),
+              masked: "Question topic · " + maskPII(topic),
               latency: Math.round(performance.now() - start),
             });
           }}
@@ -403,10 +422,19 @@ function ReferralCard({
 function Service({ route }: { route: string }) {
   const s = useStore();
   const [n, N] = useState(s.profile.budget);
-  const [out, O] = useState("");
+  const [out, O] = useState(() =>
+    new URLSearchParams(window.location.search).get("story") === "7"
+      ? "Certificate of course completion."
+      : "",
+  );
   const [text, T] = useState("");
   const [level, L] = useState(s.profile.language);
-  const [tab, Tab] = useState("Jobs");
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  const scene = params.get("story");
+  const [tab, Tab] = useState(
+    params.get("tab") ?? (scene === "6" ? "Interview" : "Jobs"),
+  );
   const [confirmed, C] = useState(false);
   const update = (key: string, value: string) => {
     s.fact(key, value);
@@ -574,9 +602,11 @@ function Service({ route }: { route: string }) {
         <>
           <div className="secondary-grid">
             <Card>
-              <h2>Housing budget</h2>
+              <h2 id="housing" className="case-anchor">
+                Housing budget
+              </h2>
               <label>
-                Monthly income (illustrative units)
+                Monthly income ({currency(s.profile.country)}, illustrative)
                 <input
                   type="number"
                   min="0"
@@ -586,9 +616,12 @@ function Service({ route }: { route: string }) {
               </label>
               <p>
                 <strong>{Math.round(n * 0.3).toLocaleString()}</strong>{" "}
-                units/month using a 30% heuristic.
+                {currency(s.profile.country)}/month using a 30% estimate.
               </p>
-              <p>Sample listing · Cedar Studio · 650 units/month · Fictional</p>
+              <p>
+                Sample listing · Cedar Studio · 650{" "}
+                {currency(s.profile.country)}/month · Fictional
+              </p>
               <label>
                 <input
                   type="checkbox"
@@ -607,7 +640,9 @@ function Service({ route }: { route: string }) {
               </label>
             </Card>
             <Card>
-              <h2>Benefits to investigate</h2>
+              <h2 id="benefits" className="case-anchor">
+                Benefits to investigate
+              </h2>
               <p>Health services, settlement support and family assistance.</p>
               <p>
                 Ask the relevant authority which rules, documents and deadlines
@@ -675,7 +710,7 @@ function Service({ route }: { route: string }) {
                 );
                 s.log(
                   "Sample translation generated",
-                  "Curated Mode · unofficial",
+                  "Practice mode · unofficial",
                 );
               }}
             >
@@ -759,7 +794,7 @@ function Simulator() {
             </select>
           </label>
           <label>
-            Monthly budget units
+            Monthly budget ({currency(country)}, illustrative)
             <input
               type="number"
               min="0"
@@ -793,7 +828,7 @@ function Simulator() {
             <h2>{x.name}</h2>
             <p>
               {countries[x.p.country].name} · {x.tasks.length} tasks ·{" "}
-              {x.range.join("–")} budget units
+              {currency(x.p.country)} {x.range.join("–")}
             </p>
             <p>
               {x.p.experience ? "Direct job search" : "Training exploration"} ·{" "}
@@ -897,23 +932,33 @@ export function Workspace({ route }: { route: string }) {
             <button onClick={() => s.fact("general preference", maskPII(edit))}>
               Save preference
             </button>
-            <pre>
-              {JSON.stringify(
-                {
-                  confirmed: s.facts,
-                  synthetic: {
-                    preferences: s.profile,
-                    history: s.tasks.filter((t) => t.status === "completed"),
-                    versions: s.versions.length,
-                    consents: s.referrals.filter((r) => r.consent).length,
-                    referrals: s.referrals.length,
-                    agentSummaries: s.runs.length,
-                  },
-                },
-                null,
-                2,
-              )}
-            </pre>
+            <div className="secondary-grid">
+              <div>
+                <h3>Your saved profile</h3>
+                <p>
+                  {s.profile.occupation} · {countries[s.profile.country].name}
+                </p>
+                <p>{s.profile.goals}</p>
+                <p>{s.profile.language} language practice</p>
+              </div>
+              <div>
+                <h3>Your activity</h3>
+                <p>
+                  {s.tasks.filter((t) => t.status === "completed").length} steps
+                  done · {s.versions.length} older plans
+                </p>
+                <p>
+                  {s.referrals.filter((r) => r.consent).length} active consents
+                  · {s.runs.length} saved guidance sessions
+                </p>
+              </div>
+              <div>
+                <h3>Your confirmed preference</h3>
+                <p>
+                  {s.facts["general preference"] || "No preference saved yet."}
+                </p>
+              </div>
+            </div>
             <div className="actions">
               <button
                 onClick={() => {
@@ -1021,7 +1066,7 @@ export function Portal({ role }: { role: string }) {
               runs
             </p>
             <p>
-              Curated Mode operational. Live backend and AI connection
+              Practice mode operational. Live backend and AI connection
               unverified.
             </p>
             <p>
@@ -1235,9 +1280,96 @@ const slideBody = [
   "Pilot plans and outcome metrics require validation.",
   "Seeking feedback on the sandbox and its review workflows.",
 ];
+function ReportValue({ value }: { value: unknown }) {
+  if (value == null) return <p>No entry.</p>;
+  if (Array.isArray(value))
+    return value.length ? (
+      <ul className="report-values">
+        {value.map((item, index) => (
+          <li key={index}>
+            <ReportValue value={item} />
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p>No entries yet.</p>
+    );
+  if (typeof value === "object") {
+    const labels: Record<string, string> = {
+      action: "Action",
+      detail: "Details",
+      time: "Time",
+      risk: "Risk",
+      likelihood: "Likelihood",
+      impact: "Impact",
+      mitigation: "How we reduce the risk",
+      owner: "Owner",
+      status: "Status",
+      recipient: "Recipient",
+      purpose: "Purpose",
+      phase: "Referral stage",
+      consent: "Consent given",
+      expires: "Consent expires",
+      role: "Portal",
+      decision: "Decision",
+      feedback: "Feedback",
+      topic: "Topic",
+      agent: "Guide",
+      intent: "Purpose",
+      confidence: "Confidence",
+      review: "Needs review",
+      latency: "Response time",
+      masked: "Input summary",
+    };
+    return (
+      <dl>
+        {Object.entries(value)
+          .filter(([key]) => key in labels)
+          .map(([key, item]) => (
+            <div className="row" key={key}>
+              <dt>{labels[key]}</dt>
+              <dd>
+                {key === "phase" && typeof item === "number"
+                  ? phases[item]
+                  : typeof item === "boolean"
+                    ? item
+                      ? "Yes"
+                      : "No"
+                    : String(item ?? "None")}
+              </dd>
+            </div>
+          ))}
+      </dl>
+    );
+  }
+  return (
+    <p>{typeof value === "boolean" ? (value ? "Yes" : "No") : String(value)}</p>
+  );
+}
+function Diagram({ label, groups }: { label: string; groups: string[] }) {
+  return (
+    <svg
+      className="diagram"
+      role="img"
+      aria-label={label}
+      viewBox={"0 0 420 " + groups.length * 61}
+    >
+      {groups.map((item, i) => (
+        <g key={item}>
+          {i > 0 && <line x1="210" y1={i * 61 - 12} x2="210" y2={i * 61 + 4} />}
+          <rect x="20" y={i * 61 + 4} width="380" height="45" rx="10" />
+          <text x="210" y={i * 61 + 32} textAnchor="middle">
+            {item}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
 export function Governance({ path }: { path: string }) {
   const s = useStore();
   const [report, R] = useState<Record<string, unknown> | null>(null);
+  const [params] = useState(() => new URLSearchParams(window.location.search));
   const [results, V] = useState<ReturnType<typeof evaluation> | null>(null);
   const [stamp, TS] = useState("");
   const [slide, SL] = useState(0);
@@ -1257,6 +1389,58 @@ export function Governance({ path }: { path: string }) {
                 : path === "/pitchdeck"
                   ? "HorizonOS pitch deck"
                   : "HorizonOS documentation";
+  function generateReport() {
+    s.log("Audit report generated", "Sandbox current state");
+    R({
+      generated: new Date().toISOString(),
+      simulation: true,
+      security: "Browser-local demo roles",
+      privacy: "Browser-only sample data",
+      consents: s.referrals.filter((r) => r.consent),
+      governance: "Human review gates",
+      responsibleAI: "Practice mode",
+      sovereignty: "Hosting region not verified",
+      coverage: Object.values(countries).map((x) => x.coverage),
+      staleSources: s.stale.length,
+      agentRuns: s.runs,
+      reviews: s.reviews,
+      referrals: s.referrals,
+      events: useStore.getState().events,
+      limitations: ["Live database and gateway unverified"],
+      riskRegister: risks,
+    });
+  }
+  useEffect(() => {
+    if (path === "/audit" && params.get("story") === "16") generateReport();
+  }, [path, params]);
+  const scores = [
+    ["Privacy", "Pass"],
+    ["Consent", "Pass"],
+    ["Guidance", "Pass"],
+    ["Human review", "Pass"],
+    ["Live security", "Warn"],
+    ["Hosting region", "Warn"],
+    ["Official sources", s.stale.length ? "Warn" : "Pass"],
+    ["Referrals", "Pass"],
+    ["Live AI", "Warn"],
+  ];
+  const reportNames: Record<string, string> = {
+    generated: "Generated",
+    simulation: "Uses sample data",
+    security: "Security",
+    privacy: "Privacy",
+    consents: "Consent records",
+    governance: "Human review",
+    responsibleAI: "Guidance safeguards",
+    sovereignty: "Hosting region",
+    coverage: "Country coverage",
+    staleSources: "Stale source count",
+    agentRuns: "Guidance activity",
+    reviews: "Reviews",
+    referrals: "Referrals",
+    limitations: "Limits",
+    riskRegister: "Risk register",
+  };
   return (
     <>
       <Heading
@@ -1267,31 +1451,27 @@ export function Governance({ path }: { path: string }) {
       {path === "/audit" ? (
         <>
           <Card className="no-print">
-            <h2>Generate from current sandbox state</h2>
-            <button
-              className="primary"
-              onClick={() => {
-                s.log("Audit report generated", "Sandbox current state");
-                R({
-                  generated: new Date().toISOString(),
-                  simulation: true,
-                  security: "Local sandbox role switcher",
-                  privacy: "Browser local data",
-                  consents: s.referrals.filter((r) => r.consent),
-                  governance: "Human review gates",
-                  responsibleAI: "Curated Mode",
-                  sovereignty: "Hosting region not verified",
-                  coverage: Object.values(countries).map((x) => x.coverage),
-                  staleSources: s.stale,
-                  agentRuns: s.runs,
-                  reviews: s.reviews,
-                  referrals: s.referrals,
-                  events: useStore.getState().events,
-                  limitations: ["Live database and gateway unverified"],
-                  riskRegister: risks,
-                });
-              }}
-            >
+            <h2>Sandbox scorecard</h2>
+            <p>
+              Pass means the check applies to the practice site. Warn means that
+              a live service needs verification.
+            </p>
+            <div className="audit-scorecard">
+              {scores.map(([label, status]) => (
+                <div className="row" key={label}>
+                  <strong>{label}</strong>
+                  <span
+                    className={
+                      "status " +
+                      (status === "Warn" ? "needs_review" : "completed")
+                    }
+                  >
+                    {status}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <button className="primary" onClick={generateReport}>
               Generate audit report
             </button>
             {report && (
@@ -1315,8 +1495,8 @@ export function Governance({ path }: { path: string }) {
                 .filter(([k]) => k !== "events")
                 .map(([k, v]) => (
                   <details key={k} open={k === "riskRegister"}>
-                    <summary>{k}</summary>
-                    <pre>{JSON.stringify(v, null, 2)}</pre>
+                    <summary>{reportNames[k]}</summary>
+                    <ReportValue value={v} />
                   </details>
                 ))}
               <p>{s.events.length} synthetic audit events included in JSON.</p>
@@ -1365,6 +1545,7 @@ export function Governance({ path }: { path: string }) {
           <span className="eyebrow">
             {slide + 1} / {path === "/presentation" ? 8 : 12}
           </span>
+          <Compass className="slide-graphic" size={44} aria-hidden="true" />
           <h2>{slides[slide]}</h2>
           <p>{slideBody[slide]}</p>
           <div className="actions">
@@ -1395,11 +1576,15 @@ export function Governance({ path }: { path: string }) {
           </Card>
           <Card>
             <h2>Entity relationships</h2>
-            <pre>
-              {
-                "Profile ──┬── Settlement task ── Task dependency\n         ├── Roadmap version\n         ├── Referral ── Provider\n         │     └── Consent\n         └── Agent run ── Review item\nKnowledge source ── Settlement task / Agent run\nAudit event / Evaluation result ── Governance"
-              }
-            </pre>
+            <Diagram
+              label="Profile and settlement data"
+              groups={[
+                "Profile and plan",
+                "Steps and prerequisites",
+                "Referrals and consent",
+                "Reviews and audit records",
+              ]}
+            />
           </Card>
         </>
       ) : path === "/security" ? (
@@ -1437,19 +1622,27 @@ export function Governance({ path }: { path: string }) {
         <>
           <Card>
             <h2>Runtime layers</h2>
-            <pre>
-              {
-                "React portals → Zustand browser state → deterministic planning\n              ↘ curated guidance → reference and trust checks\nPlanned live path → Edge orchestrator → Lovable AI gateway → review queue"
-              }
-            </pre>
+            <Diagram
+              label="Sandbox architecture"
+              groups={[
+                "Public workspaces",
+                "Browser storage",
+                "Plan rules and saved guidance",
+                "Review queue",
+              ]}
+            />
           </Card>
           <Card>
             <h2>Agent sequence</h2>
-            <pre>
-              {
-                "User → intent and country → retrieve references\n     → Settlement / Career / Document agent\n     → schema validation → Trust & Compliance → review or answer"
-              }
-            </pre>
+            <Diagram
+              label="Guidance sequence"
+              groups={[
+                "Read the question and country",
+                "Find a relevant reference",
+                "Choose a guide",
+                "Check the answer or ask for review",
+              ]}
+            />
           </Card>
         </>
       ) : (
@@ -1496,15 +1689,28 @@ export function Governance({ path }: { path: string }) {
             <h2>Edge-function reference</h2>
             <details open={path !== "/docs"}>
               <summary>Master prompt</summary>
+              <button
+                onClick={async (e) => {
+                  const button = e.currentTarget;
+                  try {
+                    await navigator.clipboard.writeText(masterPrompt);
+                    button.textContent = "Copied";
+                  } catch {
+                    button.textContent = "Select the prompt to copy";
+                  }
+                }}
+              >
+                Copy
+              </button>
               <pre>{masterPrompt}</pre>
             </details>
             <p>
-              Orchestrator contract · intent, query, profile_snapshot,
-              active_tasks, country. The public sandbox runs Curated Mode. The
-              included Postgres migration and authenticated Edge starter require
-              a configured Lovable Cloud project. Professional access, review
-              workflows and retention still require server implementation and
-              verification.
+              The Edge function accepts a question, a small profile summary,
+              active steps and a country. The public sandbox runs Practice mode.
+              The included Postgres migration and authenticated Edge starter
+              require a configured Lovable Cloud project. Professional access,
+              review workflows and retention still require server implementation
+              and verification.
             </p>
             <div className="actions">
               {docs
@@ -1518,241 +1724,6 @@ export function Governance({ path }: { path: string }) {
           </Card>
         </>
       )}
-    </>
-  );
-}
-const demoNames = [
-  "Load Nadia",
-  "Choose Canada",
-  "Generate roadmap",
-  "Inspect available and blocked tasks",
-  "Complete a prerequisite",
-  "Explore jobs and credentials",
-  "Run a mock interview",
-  "Translate a sample",
-  "Model a budget drop",
-  "Preview roadmap impact",
-  "Accept the new plan",
-  "Grant nonprofit referral consent",
-  "Accept referral as nonprofit",
-  "Request attorney review",
-  "Draft a recruiter introduction",
-  "Inspect admin activity",
-  "Generate the audit report",
-];
-const demoLinks = [
-  "/app",
-  "/app",
-  "/app/roadmap",
-  "/app/roadmap",
-  "/app/roadmap",
-  "/app/career",
-  "/app/career",
-  "/app/documents",
-  "/app/roadmap",
-  "/app/roadmap",
-  "/app/roadmap",
-  "/app/referrals",
-  "/nonprofit",
-  "/attorney",
-  "/recruiter",
-  "/admin",
-  "/audit",
-];
-export function Guided() {
-  const s = useStore();
-  const [i, I] = useState(-1);
-  const [paused, P] = useState(false);
-  const [performed, X] = useState(false);
-  const [recommend, RC] = useState(false);
-  const [compare, CP] = useState(false);
-  const run = () => {
-    switch (i) {
-      case 0:
-        s.load(0);
-        break;
-      case 1:
-        s.accept({ ...s.profile, country: "CA" }, "Guided demo destination");
-        break;
-      case 2:
-        s.run({
-          intent: "Generate roadmap",
-          agent: "Settlement Intelligence",
-          confidence: "medium",
-          sources: ["CA-0"],
-          review: false,
-          masked: "Synthetic Canadian profile",
-          time: new Date().toISOString(),
-          latency: 0,
-        });
-        break;
-      case 4:
-        s.complete("CA-task-0");
-        break;
-      case 6:
-        s.log(
-          "Mock interview completed",
-          "Synthetic STAR answer has all four criteria",
-        );
-        break;
-      case 7:
-        s.log(
-          "Sample translated",
-          "Attestation de fin de formation → Certificate of course completion",
-        );
-        break;
-      case 8:
-      case 9:
-        CP(true);
-        break;
-      case 10:
-        s.accept({ ...s.profile, budget: 1000 }, "Lower monthly budget");
-        break;
-      case 11: {
-        s.refer(providers[0].name, "Settlement support", "Nonprofit");
-        const id = useStore.getState().referrals[0].id;
-        s.advance(id);
-        s.advance(id);
-        break;
-      }
-      case 12: {
-        const r = s.referrals.find(
-          (r) => r.purpose === "Settlement support" && r.phase === 2,
-        );
-        if (r) s.advance(r.id);
-        break;
-      }
-      case 13:
-        s.request("Fictional case timeline review");
-        break;
-      case 14:
-        s.refer(
-          jobs[0].company,
-          "Fictional recruiter introduction",
-          "Recruiter",
-        );
-        RC(true);
-        break;
-      case 16:
-        s.log("Audit report generated", "Guided demo");
-        filename("horizonos-guided-audit.json", {
-          sandbox: true,
-          risks,
-          events: useStore.getState().events,
-          referrals: s.referrals,
-          reviews: s.reviews,
-          agents: s.runs,
-          coverage: Object.values(countries).map((c) => c.coverage),
-          residency: "Hosting region not verified",
-        });
-        break;
-    }
-    X(true);
-  };
-  return (
-    <>
-      <Heading
-        label="SIGNATURE DEMO"
-        title="Follow Nadia’s settlement journey"
-        description="A 17-step walkthrough using a fictional Ontario profile."
-      />
-      <Card>
-        {i < 0 ? (
-          <button className="primary" onClick={() => I(0)}>
-            Run guided demo
-          </button>
-        ) : (
-          <>
-            <span className="eyebrow">
-              Step {i + 1} of {demoNames.length}
-            </span>
-            <h2>{demoNames[i]}</h2>
-            {i === 3 && (
-              <p>
-                {s.tasks.filter((t) => t.status === "available").length}{" "}
-                available ·{" "}
-                {s.tasks.filter((t) => t.status === "locked").length} blocked
-              </p>
-            )}
-            {i === 6 && performed && (
-              <p>
-                Situation, task, action and result recorded for a fictional
-                project coordination interview.
-              </p>
-            )}
-            {i === 7 && performed && (
-              <p>
-                Attestation de fin de formation → Certificate of course
-                completion · Unofficial — not certified.
-              </p>
-            )}
-            {[8, 9].includes(i) && compare && (
-              <p>
-                Monthly budget 2,400 → 1,000. Adds affordable housing and free
-                language practice. Completed tasks are preserved.
-              </p>
-            )}
-            {i === 14 && recommend && (
-              <p>
-                Draft created. Human review and explicit consent are required
-                before submitting.
-              </p>
-            )}
-            {i === 15 && (
-              <p>
-                {s.runs.length} agent runs ·{" "}
-                {s.referrals.filter((r) => r.consent).length} consents ·{" "}
-                {s.events.length} audit events
-              </p>
-            )}
-            <div className="actions">
-              <button
-                disabled={paused || performed}
-                className="primary"
-                onClick={run}
-              >
-                {performed ? "Step recorded" : "Run this step"}
-              </button>
-              <Link to={demoLinks[i]}>Open related workspace</Link>
-            </div>
-            <div className="actions">
-              <button
-                disabled={!i || paused}
-                onClick={() => {
-                  I(i - 1);
-                  X(false);
-                }}
-              >
-                Back
-              </button>
-              <button onClick={() => P(!paused)}>
-                {paused ? "Resume" : "Pause"}
-              </button>
-              <button
-                disabled={paused || i === 16}
-                onClick={() => {
-                  I(i + 1);
-                  X(false);
-                }}
-              >
-                Next
-              </button>
-              <button
-                onClick={() => {
-                  s.reset();
-                  I(-1);
-                  P(false);
-                  X(false);
-                  RC(false);
-                  CP(false);
-                }}
-              >
-                Reset walkthrough
-              </button>
-            </div>
-          </>
-        )}
-      </Card>
     </>
   );
 }

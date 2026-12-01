@@ -28,10 +28,7 @@ export const countries: Record<Country, Module> = {
     name: "United Kingdom",
     region: "UK",
     languages: ["English"],
-    refs: [
-      "https://www.gov.uk/browse/visas-immigration",
-      "https://www.gov.uk/find-an-immigration-adviser",
-    ],
+    refs: ["https://www.gov.uk/browse/visas-immigration"],
     coverage: "General UK planning",
   },
   DE: {
